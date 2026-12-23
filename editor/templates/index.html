@@ -6,6 +6,7 @@
   <title>AW2 ROM Editor</title>
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="/static/editor.css">
+  <link rel="stylesheet" href="/static/objects.css">
   <script type="module" src="/static/editor.js"></script>
 </head>
 <body>
@@ -19,6 +20,8 @@
       "undo":"M9 4 3 10l6 6M4 10h11a6 6 0 010 12",
       "redo":"m15 4 6 6-6 6m5-6H9a6 6 0 000 12",
       "hex":"M7 3H3v18h4M17 3h4v18h-4M8 9h8m-8 6h8M11 6 9 18m6-12-2 12",
+      "tree":"M3 3h6v6H3zM6 9v10h7M6 12h7m0-3h8v5h-8zm0 8h8v5h-8z",
+      "search":"M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0",
       "tune":"M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11M9 4v4m9 2v4M6 16v4",
       "left":"m15 6-6 6 6 6", "right":"m9 6 6 6-6 6",
       "go":"M4 12h16m-6-6 6 6-6 6", "close":"M6 6l12 12M6 18 18 6",
@@ -71,7 +74,10 @@
 <main id="editor" hidden>
   <section id="memory" class="pane">
     <div class="heading">
-      <h2>{{ icon("hex") }} Hex viewer</h2>
+      <div id="views" role="tablist" aria-label="ROM view">
+        <button id="hexTab" role="tab" aria-controls="hexPanel" aria-selected="true">{{ icon("hex") }} Hex</button>
+        <button id="objectsTab" role="tab" aria-controls="objectsPanel" aria-selected="false" tabindex="-1">{{ icon("tree") }} Objects</button>
+      </div>
       <div class="spacer"></div>
       <button id="locate" class="square" title="Jump to selection" aria-label="Jump to selection">{{ icon("pin") }}</button>
       <form id="jump">
@@ -79,21 +85,38 @@
         <input id="address" aria-label="Hex offset" spellcheck="false" autocomplete="off" maxlength="10">
         <button class="square" title="Go to offset" aria-label="Go to offset">{{ icon('go') }}</button>
       </form>
+      <label id="search" hidden>{{ icon('search') }}<input id="query" aria-label="Filter objects" placeholder="Name or type" type="search"></label>
     </div>
-    <div id="columns" class="hexrow"><span>OFFSET</span>{% for i in range(16) %}<span>{{ "%02X"|format(i) }}</span>{% endfor %}</div>
-    <div id="scroller" tabindex="0" aria-label="ROM bytes">
-      <div id="page"><div id="rows"></div></div>
+    <nav id="path" aria-label="Object hierarchy"></nav>
+    <div id="hexPanel" class="pane" role="tabpanel" aria-labelledby="hexTab">
+      <div id="columns" class="hexrow"><span>OFFSET</span>{% for i in range(16) %}<span>{{ "%02X"|format(i) }}</span>{% endfor %}</div>
+      <div id="scroller" tabindex="0" aria-label="ROM bytes">
+        <div id="page"><div id="rows"></div></div>
+      </div>
+      <div class="legend">
+        <span class="struct">Struct</span><span class="unit">Unit</span><span class="primary">Primary damage</span>
+        <span class="secondary">Secondary damage</span><span class="transport">Transport</span>
+        <span class="info">Info</span><span class="changed">Edited</span>
+      </div>
     </div>
-    <div class="legend">
-      <span class="unit">Unit</span><span class="primary">Primary damage</span>
-      <span class="secondary">Secondary damage</span><span class="transport">Transport</span>
-      <span class="info">Info</span><span class="changed">Edited</span>
+    <div id="objectsPanel" role="tabpanel" aria-labelledby="objectsTab" hidden>
+      <table id="objects" aria-label="ROM objects">
+        <thead><tr>
+          <th><button data-sort="tree" aria-pressed="true" title="Show nested objects">{{ icon("tree") }} Hierarchy</button></th>
+          <th><button data-sort="type">Type</button></th>
+          <th><button data-sort="offset">Offset</button></th>
+          <th><button data-sort="size">Size</button></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="noMatches" hidden>No objects match this filter.</p>
     </div>
   </section>
   <section id="inspector" class="pane">
     <div class="heading">
       <h2>{{ icon('tune') }} Inspector</h2>
       <div class="spacer"></div>
+      <strong id="structName" hidden></strong>
       <button id="prev" class="square" aria-label="Previous unit">{{ icon('left') }}</button>
       <select id="units" aria-label="Unit"></select>
       <button id="next" class="square" aria-label="Next unit">{{ icon('right') }}</button>
@@ -107,12 +130,23 @@
     </div>
   </section>
 </main>
+<template id="objectRow">
+  <tr>
+    <td><div class="entry">
+      <button class="expand" hidden>{{ icon("right") }}</button>
+      <button class="choose"><span></span><strong></strong></button>
+    </div></td>
+    <td><span class="kind"></span></td>
+    <td class="offset"></td>
+    <td class="size"></td>
+  </tr>
+</template>
 <template id="row">
   <label class="field"><span></span><small></small><input type="number" step="1" min="0"></label>
 </template>
 <footer id="status" hidden>
   <strong id="title"></strong><span id="model"></span><div class="spacer"></div>
-  <span>AW2E</span><span>8 MiB</span><span>16 bytes / row</span>
+  <span>AW2E</span><span>8 MiB</span><span id="byteCount">16 bytes / row</span><span id="objectCount" hidden></span>
 </footer>
 <dialog id="player">
   <div class="heading">

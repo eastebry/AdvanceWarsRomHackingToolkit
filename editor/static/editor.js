@@ -1,10 +1,11 @@
 import {hex, HexView} from './hex.js';
+import {ObjectList} from './objects.js';
 
 const byId = id => document.getElementById(id);
 const units = byId('units');
 const fields = byId('fields');
 const player = byId('player');
-let doc, view, group, current, original;
+let doc, view, objects, group, original;
 let pending = Promise.resolve();
 let editFailed = false;
 let errorTimer;
@@ -51,9 +52,10 @@ async function openRom(file) {
     for (const id of ['editor', 'toolbar', 'status']) byId(id).hidden = false;
     units.replaceChildren();
     for (const [id, name] of Object.entries(doc.units)) units.add(new Option(name, id));
+    objects = new ObjectList(doc.groups, selectGroup);
     view = new HexView(data, doc.groups, selectByte);
     updateToolbar({});
-    selectGroup(doc.groups[0]);
+    selectGroup(doc.groups.find(item => item.label === 'Unit'));
   } catch (error) {
     report(error.message);
   } finally {
@@ -79,6 +81,34 @@ drop.ondrop = event => {
   if (!byId('browse').disabled) openRom(event.dataTransfer.files[0]);
 };
 
+function switchView(tab) {
+  const hexMode = tab === byId('hexTab');
+  for (const button of byId('views').children) {
+    const selected = button === tab;
+    button.setAttribute('aria-selected', selected);
+    button.tabIndex = selected ? 0 : -1;
+    byId(button.getAttribute('aria-controls')).hidden = !selected;
+  }
+  for (const id of ['jump', 'locate', 'byteCount']) byId(id).hidden = !hexMode;
+  byId('search').hidden = byId('objectCount').hidden = hexMode;
+  if (hexMode) {
+    view.resize();
+    view.reveal();
+  } else objects.reveal();
+}
+for (const tab of byId('views').children) {
+  tab.onclick = () => switchView(tab);
+  tab.onkeydown = event => {
+    if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
+    event.preventDefault();
+    let target = tab.nextElementSibling || tab.previousElementSibling;
+    if (event.key === 'Home') target = byId('hexTab');
+    if (event.key === 'End') target = byId('objectsTab');
+    target.focus();
+    switchView(target);
+  };
+}
+
 function selectUnit(id) {
   const groups = doc.groups.filter(item => item.unit === id);
   selectGroup(groups.find(item => item.label === group.label) || groups[0]);
@@ -89,10 +119,14 @@ byId('prev').onclick = () => selectUnit(units.options[(units.selectedIndex + uni
 
 function selectGroup(target, offset) {
   group = target;
-  units.value = group.unit;
+  const container = !group.unit;
+  for (const id of ['prev', 'next', 'units', 'tabs']) byId(id).hidden = container;
+  byId('structName').hidden = !container;
+  byId('structName').textContent = group.name;
+  if (!container) units.value = group.unit;
   const tabs = byId('tabs');
   tabs.replaceChildren();
-  for (const item of doc.groups.filter(item => item.unit === group.unit)) {
+  for (const item of doc.groups.filter(item => item.unit && item.unit === group.unit)) {
     const button = document.createElement('button');
     button.className = item.label.toLowerCase();
     button.classList.toggle('active', item === group);
@@ -104,10 +138,26 @@ function selectGroup(target, offset) {
   header.className = group.label.toLowerCase();
   header.firstElementChild.textContent = group.type;
   header.lastElementChild.textContent = '0x' + hex(group.offset) + ' · ' + group.size + ' bytes';
+  if (container) {
+    fields.replaceChildren(...group.children.map(memberRow));
+    fields.scrollTop = 0;
+    selectField(null, offset ?? group.offset, true);
+    return;
+  }
   fields.replaceChildren(...group.fields.map(fieldRow));
   fields.scrollTop = 0;
   const first = group.fields.find(f => f.name === 'price') || group.fields[0];
   selectField(offset === undefined ? first : view.fields.get(offset), offset ?? first.offset, true);
+}
+
+function memberRow(child) {
+  const button = document.createElement('button');
+  button.className = 'member ' + child.label.toLowerCase();
+  const type = document.createElement('small');
+  type.textContent = child.type;
+  button.append(child.name, type, '›');
+  button.onclick = () => selectGroup(child);
+  return button;
 }
 
 function fieldRow(field) {
@@ -154,15 +204,27 @@ function displayValue(label, field) {
 }
 
 function selectField(field, offset, center = false) {
-  current = field;
   fields.querySelector('.active')?.classList.remove('active');
   const label = field && byId('f' + field.offset);
   if (label) {
     label.classList.add('active');
     label.scrollIntoView({block: 'nearest'});
   }
-  view.highlight(group, field, offset, center);
-  byId('fieldName').textContent = field ? group.unit + '.' + group.label.toLowerCase() + '.' + field.name : 'Unmapped byte';
+  const owner = view.objects.has(offset) ? group : null;
+  objects.highlight(owner);
+  view.highlight(owner, field, offset, center);
+  if (owner && !owner.unit) {
+    byId('fieldName').textContent = owner.path;
+    byId('position').textContent = owner.children.length + ' objects';
+    byId('hint').textContent = 'Select a member to inspect its fields.';
+    return;
+  }
+  const name = byId('fieldName');
+  name.textContent = field ? group.path + '.' : 'Unmapped byte';
+  if (field) {
+    if (group.linked) name.append(document.createElement('wbr'), 'dereference().');
+    name.append(document.createElement('wbr'), field.name);
+  }
   byId('position').textContent = '0x' + hex(field?.offset ?? offset) + ' · ' + (field?.size ?? 1) + ' B';
   byId('hint').textContent = field ? field.hint || (field.type === 'Bool'
     ? 'Toggle to enable or disable.' : 'Whole number from 0 to ' + field.max + '.')
@@ -171,7 +233,8 @@ function selectField(field, offset, center = false) {
 
 function selectByte(offset) {
   const target = view.objects.get(offset);
-  if (target && target.offset !== group.offset) selectGroup(target, offset);
+  const shared = target?.linked && group.linked && target.offset === group.offset;
+  if (target && target !== group && !shared) selectGroup(target, offset);
   else selectField(view.fields.get(offset), offset);
 }
 
@@ -184,7 +247,7 @@ byId('jump').onsubmit = event => {
   }
   selectByte(offset);
 };
-byId('locate').onclick = () => selectGroup(group, current?.offset ?? group.offset);
+byId('locate').onclick = () => view.reveal();
 
 function updateToolbar(patch) {
   byId('undo').disabled = !patch.undo;

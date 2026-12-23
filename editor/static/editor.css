@@ -67,6 +67,7 @@ h2 .icon { color: var(--dim); width: 19px; height: 19px }
 #address { width: 9ch; margin-left: 3px; background: none; border: none; padding: 0; outline: none }
 #jump:focus-within { border-color: var(--accent) }
 #memory { background: #11161b }
+#hexPanel, #objectsPanel { flex: 1 }
 .hexrow { display: grid; grid-template-columns: var(--address) repeat(16, minmax(0,1fr)); align-items: center; text-align: center; padding: 0 18px; height: var(--row); font: 14px var(--mono) }
 .hexrow > :first-child { color: #82919e; text-align: left; padding-left: 5px; font-size: 13px }
 #columns { color: var(--dim); font-size: 12px; height: 41px; flex: none; background: #171d23; border-bottom: 1px solid var(--line) }
@@ -153,7 +154,7 @@ dialog p { padding: 12px 22px 24px }
   .brand strong { font-size: 15px }
   .tank { width: 25px }
   #toolbar button { padding: 0 6px; margin: 0; font-size: 12px }
-  #export .icon, footer span:last-child { display: none }
+  #export .icon, #byteCount, #objectCount { display: none }
   .hexrow, .hexrow > :first-child, #columns, #columns span:first-child { font-size: 10px }
   .hexrow { padding: 0 3px }
   #tabs { gap: 3px }

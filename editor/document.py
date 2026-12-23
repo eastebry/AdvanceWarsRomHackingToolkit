@@ -50,18 +50,56 @@ class Document:
         self.editable = {}
         self.groups = []
         self.units = {}
+        self.add_group("units", "Struct", self.game.units, "Units")
+        self.add_group(
+            "unit_info_screens", "Struct", self.game.unit_info_screens, "Unit info screens"
+        )
         for unit_id in self.game.INFO_ORDER:
             unit = getattr(self.game.units, unit_id)
-            self.units[unit_id] = read_text(unit.name) or unit_id
-            self.add_group(unit_id, "Unit", unit)
-            self.add_group(unit_id, "Primary", unit.primary_weapon_damage)
-            self.add_group(unit_id, "Secondary", unit.secondary_weapon_damage)
+            name = read_text(unit.name) or unit_id
+            self.units[unit_id] = name
+            path = f"units.{unit_id}"
+            self.add_group(path, "Unit", unit, name, unit_id)
+            for weapon in ("primary", "secondary"):
+                member = f"{weapon}_weapon_damage"
+                self.add_group(
+                    f"{path}.{member}",
+                    weapon.title(),
+                    getattr(unit, member),
+                    f"{weapon.title()} damage",
+                    unit_id,
+                )
             if unit.transport_pointer.read() != Pointer.NULL_PTR:
-                self.add_group(unit_id, "Transport", unit.transport_pointer.dereference())
-            self.add_group(unit_id, "Info", getattr(self.game.unit_info_screens, unit_id))
+                self.add_group(
+                    f"{path}.transport_pointer",
+                    "Transport",
+                    unit.transport_pointer.dereference(),
+                    "Transport",
+                    unit_id,
+                    linked=True,
+                )
+            self.add_group(
+                f"unit_info_screens.{unit_id}",
+                "Info",
+                getattr(self.game.unit_info_screens, unit_id),
+                name,
+                unit_id,
+            )
 
-    def add_group(self, unit, label, obj):
-        fields = []
+    def add_group(self, path, label, obj, title, unit=None, *, linked=False):
+        group = dict(
+            path=path,
+            name=title,
+            parent=path.rpartition(".")[0],
+            linked=linked,
+            unit=unit,
+            label=label,
+            type=type(obj).__name__,
+            offset=obj.get_position(),
+            size=obj.get_size(),
+            fields=[],
+        )
+        self.groups.append(group)
         for name, field in obj.members().items():
             if isinstance(field, Struct):
                 continue
@@ -88,17 +126,7 @@ class Document:
                     maximum = 2
                 item["max"] = maximum
                 self.editable[offset] = (field, maximum)
-            fields.append(item)
-        self.groups.append(
-            dict(
-                unit=unit,
-                label=label,
-                type=type(obj).__name__,
-                offset=obj.get_position(),
-                size=obj.get_size(),
-                fields=fields,
-            )
-        )
+            group["fields"].append(item)
 
     def describe(self):
         extended = isinstance(self.game, AdvanceWarsTwoExtended)

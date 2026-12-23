@@ -33,10 +33,20 @@ export ROMs with just the Python dependencies.
 
 ## Inspect and edit
 
-- Click a colored region to select its unit, damage table, transport table or
-  info screen. Use the hex offset box to jump anywhere in the file.
+- Switch between **Hex** and **Objects** without losing the selected field.
+  The path above both views shows where the object lives. For example, click
+  **Units** in **Units › Tank › Primary damage** to inspect the containing
+  struct, or **Tank** to return to the unit.
+- In **Objects**, expand a row with its chevron. Select **Type** to sort all
+  objects across the ROM, including collapsed branches. Click again to reverse
+  the order. You can also sort by offset or size, or filter by name or type.
+  **Hierarchy** clears the filter and restores the tree.
+- In **Hex**, the peach line beside the offsets marks a struct. The teal outline
+  encloses the selected unit and both of its damage tables. Click a byte to
+  inspect its innermost object, or enter a hex offset to jump anywhere.
 - **Primary** and **Secondary** list damage against each target. **Transport**
-  appears for units with a transport table. Units that share a table share edits.
+  appears for units with a transport table. **Via pointer** means the table is
+  stored separately. Units that share a table share edits.
 - Use **Undo** and **Redo** or Ctrl/Cmd+Z and Ctrl/Cmd+Shift+Z outside a text
   field. Escape cancels a number you are still typing.
 - Pointer addresses, text indices and unmapped bytes are read-only. The editor

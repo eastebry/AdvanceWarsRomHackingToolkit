@@ -12,9 +12,11 @@ export class HexView {
     this.data = data;
     this.edited = new Set();
     this.objects = new Map();
+    this.structs = new Map();
     this.fields = new Map();
-    // Nested damage matrices take precedence over their parent unit.
+    // Parents precede children, so clicks resolve to the innermost object.
     for (const group of groups) {
+      if (group.type === 'Struct') this.index(group, this.structs);
       this.index(group, this.objects);
       // Transports can share a matrix. Give both inspectors the same fields.
       group.fields = group.fields.map(field => {
@@ -37,6 +39,7 @@ export class HexView {
   }
 
   resize() {
+    if (!scroller.clientHeight) return;
     const first = this.height ? Math.floor(scroller.scrollTop / this.height) : 0;
     this.height = parseInt(getComputedStyle(scroller).getPropertyValue('--row'));
     document.querySelector('#page').style.height = this.data.length / 16 * this.height + 'px';
@@ -49,38 +52,72 @@ export class HexView {
 
   highlight(group, field, offset, center = false) {
     this.active = group;
+    this.offset = offset;
+    this.container = group?.type === 'DamageMatrix' ? group.ancestors.at(-1) : group;
     this.start = field?.offset ?? offset;
     this.end = this.start + (field?.size ?? 1);
     address.value = hex(offset);
-    const top = Math.floor(offset / 16) * this.height;
-    if (center || top < scroller.scrollTop || top + this.height > scroller.scrollTop + scroller.clientHeight) {
-      scroller.scrollTop = Math.max(0, top - 2 * this.height);
+    this.reveal(center);
+  }
+
+  reveal(center = true) {
+    if (!scroller.clientHeight) return;
+    const rowTop = offset => Math.floor(offset / 16) * this.height;
+    const top = rowTop(this.offset);
+    const bottom = scroller.scrollTop + scroller.clientHeight;
+    if (center || top < scroller.scrollTop || top + this.height > bottom) {
+      // Keep the full parent in view when jumping to a nested matrix.
+      const unit = this.container;
+      let start = top - 2 * this.height;
+      if (unit?.type === 'Unit') {
+        const end = rowTop(unit.offset + unit.size - 1) + this.height;
+        if (end - rowTop(unit.offset) <= scroller.clientHeight) {
+          start = Math.max(rowTop(unit.offset) - 2 * this.height, end - scroller.clientHeight);
+        }
+      }
+      scroller.scrollTop = Math.max(0, start);
     }
     this.draw();
   }
 
   draw() {
+    if (!scroller.clientHeight) return;
     const first = Math.floor(scroller.scrollTop / this.height);
     const count = Math.ceil(scroller.clientHeight / this.height) + 1;
     const end = Math.min(this.data.length, (first + count) * 16);
     const html = [];
     for (let i = first * 16; i < end; i++) {
       const col = i % 16;
-      if (!col) html.push('<div class="hexrow"><span>' + hex(i, 8) + '</span>');
+      if (!col) {
+        const struct = this.structs.get(i) || this.structs.get(i + 15);
+        const rail = struct ? `class="in-struct" title="${struct.name} (Struct)"` : '';
+        html.push(`<div class="hexrow"><span ${rail}>${hex(i, 8)}</span>`);
+      }
       const group = this.objects.get(i);
       const styles = [];
       if (group) {
         styles.push('mapped', group.label.toLowerCase());
-        if (group.offset === this.active?.offset) styles.push('active');
+        if (group === this.active || (group.linked && this.active?.offset === group.offset)) {
+          styles.push('active');
+        }
         if (!col || this.objects.get(i - 1) !== group) styles.push('l');
         if (col === 15 || this.objects.get(i + 1) !== group) styles.push('r');
         if (this.objects.get(i - 16) !== group) styles.push('t');
         if (this.objects.get(i + 16) !== group) styles.push('b');
       }
+      // Draw one continuous outer edge around the unit, including both matrices.
+      const box = this.container;
+      if (box && box.children.length && i >= box.offset && i < box.offset + box.size) {
+        styles.push('outline', box.type === 'Unit' ? 'unit-box' : 'struct-box');
+        if (!col || i === box.offset) styles.push('left');
+        if (col === 15 || i === box.offset + box.size - 1) styles.push('right');
+        if (i - 16 < box.offset) styles.push('top');
+        if (i + 16 >= box.offset + box.size) styles.push('bottom');
+      }
       if (i >= this.start && i < this.end) styles.push('selected');
       if (this.edited.has(i)) styles.push('edited');
-      const name = this.fields.get(i)?.name ?? '';
-      const tip = group ? group.unit + '.' + group.label + '.' + name : '0x' + hex(i);
+      const name = this.fields.get(i)?.name;
+      const tip = group ? group.path + (name ? '.' + name : '') : '0x' + hex(i);
       html.push(`<b data-offset="${i}" title="${tip}" class="${styles.join(' ')}">${bytes[this.data[i]]}</b>`);
       if (col === 15) html.push('</div>');
     }
