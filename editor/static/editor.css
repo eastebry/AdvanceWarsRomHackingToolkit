@@ -1,0 +1,163 @@
+:root {
+  color-scheme: dark;
+  --bg: #101418;
+  --surface: #171c21;
+  --line: #2b333c;
+  --dim: #97a4b0;
+  --ink: #eef2f6;
+  --accent: #c1f67e;
+  --mono: ui-monospace, 'SFMono-Regular', Consolas, 'Liberation Mono', monospace;
+  --address: 98px;
+  --row: 30px;
+  font: 14px -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { margin: 0; height: 100vh; height: 100dvh; display:flex; flex-direction:column }
+button, input, select { font: inherit; color: inherit; border: 1px solid #36404a; border-radius: 6px; background: #222931 }
+button, select { cursor: pointer }
+button, .brand, .heading, h2, .local, #toolbar, #jump, header, footer, .legend, #object, #tabs, #details div {
+  display: flex; align-items: center; gap: 9px;
+}
+button { height: 35px; justify-content: center; padding: 0 14px; font-weight: 550; white-space: nowrap }
+button:hover:not(:disabled), select:hover { background: #313b45 }
+button:disabled { opacity: .35; cursor: default }
+button:focus-visible, input:focus-visible, select:focus-visible, #scroller:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px }
+button.accent { color: #17250c; background: var(--accent); border-color: transparent; font-weight: 650 }
+button.accent:hover:not(:disabled) { background: #d4ffa0 }
+button.square { width: 32px; height: 32px; padding: 0; color: #b6c0ca; background: none; border: none }
+.icon { width: 17px; height: 17px; stroke-width: 1.8; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; flex: none }
+.spacer { flex: 1 }
+header { height: 64px; flex: none; padding: 0 24px; border-bottom: 1px solid var(--line); background: var(--surface) }
+.brand { font-size: 17px; letter-spacing: -.4px; font-weight: 500; gap: 5px; white-space: nowrap }
+.brand strong { font-weight: 800 }
+.tank { height: 24px; width: 34px; color: var(--accent); margin-right: 7px }
+.local { margin-left: auto; color: var(--dim); font-size: 13px }
+#toolbar:not([hidden]) + .local { display: none }
+#toolbar { margin-left: 13px; min-width: 0; flex: 1 }
+#replace { min-width: 0; background: transparent; color: var(--dim); border: none; border-radius: 0; border-left: 1px solid var(--line); font-weight: 400 }
+#filename { white-space: nowrap; max-width: 25vw; overflow: hidden; text-overflow: ellipsis }
+#changes { color: var(--dim); margin-right: 4px; font-size: 13px; white-space: nowrap }
+#changes.dirty { color: #ffcc74 }
+#export { margin-left: 7px }
+#run { padding-inline: 20px }
+#welcome { display: grid; place-items: center; flex: 1; background: radial-gradient(#2a3139 .8px,transparent .9px) center / 20px 20px; padding: 16px }
+#drop {
+  width: min(560px,100%); padding: 52px 24px 43px; background: var(--surface); border: 1px dashed #50606d;
+  text-align: center; border-radius: 16px; box-shadow: 0 18px 65px #0003;
+}
+#drop.hover { border-color: var(--accent); background: #1b281e }
+.cart { width: 110px }
+h1 { font-size: 30px; margin: 17px 0 10px; letter-spacing: -1.1px }
+#drop p { font-size: 15px; color: #b0bac3; margin: 0; line-height: 1.65 }
+#drop strong { color: var(--ink); font-family: var(--mono) }
+#browse { margin: 28px auto 33px; height: 43px; padding-inline: 24px; font-size: 15px }
+.formats { font-size: 13px; color: var(--dim) }
+.formats span { margin: 0 8px }
+#editor { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(385px, 1fr) }
+.pane { min-height: 0; min-width: 0; display: flex; flex-direction: column }
+.heading { height: 62px; padding: 0 22px; flex: none; border-bottom: 1px solid var(--line); gap: 6px }
+h2 { margin: 0; font-size: 16px; font-weight: 600; letter-spacing: -.3px }
+h2 .icon { color: var(--dim); width: 19px; height: 19px }
+#jump, select, .field input { background: #11161c; border: 1px solid #34404a; border-radius: 6px; height: 33px }
+#jump { gap: 0; padding-left: 10px; font: 13px var(--mono) }
+#jump label { color: var(--dim) }
+#address { width: 9ch; margin-left: 3px; background: none; border: none; padding: 0; outline: none }
+#jump:focus-within { border-color: var(--accent) }
+#memory { background: #11161b }
+.hexrow { display: grid; grid-template-columns: var(--address) repeat(16, minmax(0,1fr)); align-items: center; text-align: center; padding: 0 18px; height: var(--row); font: 14px var(--mono) }
+.hexrow > :first-child { color: #82919e; text-align: left; padding-left: 5px; font-size: 13px }
+#columns { color: var(--dim); font-size: 12px; height: 41px; flex: none; background: #171d23; border-bottom: 1px solid var(--line) }
+#columns span:first-child { font-size: 11px; letter-spacing: 1.4px }
+#scroller, #fields { flex: 1; overflow-y: auto; min-height: 0; scrollbar-color: #45515d transparent; scrollbar-width: thin }
+#page { position: relative }
+#rows { position: absolute; left: 0; right: 0 }
+.hexrow b { height: 100%; font-weight: 400; display: grid; place-items: center; position: relative; color: #adb8c4; cursor: crosshair }
+.unit { --color: #5ccab6 }
+.primary { --color: #79a1ff }
+.secondary { --color: #c59bf8 }
+.transport { --color: #ed9cb7 }
+.info { --color: #7edcf9 }
+.changed { --color: #ffcc74 }
+.hexrow b.mapped {
+  cursor: pointer; color: var(--color); background: color-mix(in srgb, var(--color) 7%, transparent);
+  border: 0 solid color-mix(in srgb, var(--color) 63%, transparent);
+}
+.hexrow b.t { border-top-width: 1px }
+.hexrow b.b { border-bottom-width: 1px }
+.hexrow b.l { border-left-width: 1px }
+.hexrow b.r { border-right-width: 1px }
+.hexrow b.active { background: color-mix(in srgb, var(--color) 18%, transparent); border-color: var(--color); color: #fcfdff }
+.hexrow b.edited::after { content: ''; position: absolute; inset: auto 20% 2px; height: 2px; background: #ffbd4e }
+.hexrow b:hover { box-shadow: inset 0 0 0 1px #fff }
+.hexrow b.selected { background: var(--accent); color: #13200d; font-weight: bold; border-color: var(--accent) }
+.legend { min-height: 45px; padding: 12px 22px; border-top: 1px solid var(--line); font-size: 12px; color: #b3bec8; column-gap: 18px; flex-wrap: wrap }
+.legend span::before, #object strong::before { display: inline-block; content:''; height: 8px; width: 8px; margin-right: 7px; border-radius: 2px; border: 1px solid var(--color); background: color-mix(in srgb, var(--color) 20%, transparent) }
+#inspector { background: var(--surface); border-left: 1px solid var(--line) }
+#units { min-width: 124px; max-width: 42%; padding: 0 8px; font-weight: 550 }
+#tabs { padding: 0 18px; gap: 13px; border-bottom: 1px solid var(--line); flex: none; overflow-x: auto }
+#tabs button { color: var(--dim); font-size: 13px; border-radius: 0; border: 0; background: transparent; padding: 0 3px; height: 41px; border-bottom: 2px solid transparent }
+#tabs button.active { color: var(--color); border-bottom-color: var(--color) }
+#object, #details div { justify-content: space-between; gap: 10px; font: 12px var(--mono); color: var(--dim) }
+#object { height: 42px; padding: 0 22px; background: #14191f; border-bottom: 1px solid var(--line); flex: none }
+#object strong { color: var(--color); font-weight: 500 }
+.field { min-height: 45px; display: grid; align-items: center; gap: 12px; grid-template-columns: 1fr auto 100px; padding: 5px 22px; border-bottom: 1px solid #272f38; cursor: pointer; font-size: 13.5px }
+.field:hover { background: #1d242b }
+.field.active { background: #243028; box-shadow: inset 3px 0 var(--accent) }
+.field small { color: var(--dim); font: 11px var(--mono) }
+.field input { width: 100%; text-align: right; font: 14px var(--mono); padding: 0 10px; height: 31px; appearance: textfield }
+.field input::-webkit-inner-spin-button { appearance: none }
+.field input[readonly] { color: #b4bec9; background: none; border: none; cursor: pointer }
+.field input[type=checkbox] { justify-self: end; appearance: auto; width: 17px; cursor: pointer; accent-color: var(--accent) }
+.field.edited input { color: #ffcc74; border-color: #b9883f }
+.field.edited span::after { content: " •"; color: #ffcc74 }
+#details { padding: 15px 22px; border-top: 1px solid #39424b; background: #1c232a; min-height: 85px; max-height: 28%; overflow: auto }
+#fieldName { color: var(--accent); font-weight: 500; overflow-wrap: anywhere }
+#position { white-space: nowrap }
+#hint { margin: 8px 0 0; color: #bec8d0; line-height: 1.45; font-size: 13px; overflow-wrap: anywhere }
+footer { padding: 0 23px; gap: 20px; height: 33px; flex: none; font: 12px var(--mono); border-top: 1px solid var(--line); color: var(--dim) }
+#title { color: var(--ink); font-family: sans-serif; font-weight: 500 }
+#title::before { content: ''; background: var(--accent); display: inline-block; width: 7px; height: 7px; margin-right: 8px; border-radius: 50% }
+#message { position: fixed; bottom: 48px; left: 50%; transform: translateX(-50%); background: #482827; border: 1px solid #d47970; color: #fff1e9; padding: 14px 20px; border-radius: 8px; box-shadow: 0 6px 22px #0005; z-index: 10 }
+dialog { width: min(840px,95vw,120vh); background: var(--surface); border: 1px solid #3e4a55; border-radius: 12px; padding: 0; overflow: hidden }
+dialog::backdrop { background: #050709cb }
+dialog .heading { height: 49px; padding: 0 14px 0 18px }
+.controls { color: var(--dim); font-size: 13px }
+dialog iframe { display: block; border: none; width: 100%; aspect-ratio: 3/2; background: #000 }
+dialog p { padding: 12px 22px 24px }
+@media(max-width: 1150px) {
+  :root { --address: 78px }
+  .heading { padding: 0 12px }
+  .hexrow { padding: 0 9px; font-size: 13px }
+  .legend { gap: 9px; padding: 8px 12px }
+  #tabs { gap: 9px; padding: 0 10px }
+  .field { padding-inline: 14px }
+}
+@media(max-width: 900px) {
+  #editor { grid-template-columns: 1fr; grid-template-rows: 43% 57% }
+  #inspector { border: none; border-top: 1px solid var(--line) }
+  #changes, #model, .legend, #filename { display: none }
+  .heading { height: 46px }
+  #object { height: 30px }
+  #details { min-height: 0; padding: 9px 15px }
+  #tabs button, #columns { height: 32px }
+}
+@media(max-width: 620px) {
+  :root { --address: 54px; --row: 24px }
+  .controls { display: none }
+  header { padding: 0 8px; gap: 3px; height: 53px }
+  #toolbar { gap: 1px; margin: 0 }
+  .brand { font-size: 0; gap: 0 }
+  .brand strong { font-size: 15px }
+  .tank { width: 25px }
+  #toolbar button { padding: 0 6px; margin: 0; font-size: 12px }
+  #export .icon, footer span:last-child { display: none }
+  .hexrow, .hexrow > :first-child, #columns, #columns span:first-child { font-size: 10px }
+  .hexrow { padding: 0 3px }
+  #tabs { gap: 3px }
+  #tabs button { font-size: 12px }
+  #units { min-width: 98px }
+  #object, footer { padding-inline: 12px }
+}

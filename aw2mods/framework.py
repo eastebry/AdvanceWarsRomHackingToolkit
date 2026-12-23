@@ -7,8 +7,13 @@ from colorama import Back, Style, init
 
 class Rom:
     def __init__(self, rom_file):
-        self._source = Path(rom_file).resolve()
-        self.bites = bytearray(self._source.read_bytes())
+        """Load a path or a copy of uploaded ROM bytes."""
+        if isinstance(rom_file, bytes):
+            self._source = None
+            self.bites = bytearray(rom_file)
+        else:
+            self._source = Path(rom_file).resolve()
+            self.bites = bytearray(self._source.read_bytes())
 
     def _check_range(self, position, length):
         if position < 0 or length < 0 or position + length > len(self.bites):
@@ -27,7 +32,7 @@ class Rom:
 
     def export(self, output_path):
         output = Path(output_path)
-        if output.exists() and output.samefile(self._source):
+        if self._source is not None and output.exists() and output.samefile(self._source):
             raise ValueError("Choose a different output file to preserve the original ROM")
         output.write_bytes(self.bites)
 

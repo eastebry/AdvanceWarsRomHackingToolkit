@@ -1,0 +1,278 @@
+import {hex, HexView} from './hex.js';
+
+const byId = id => document.getElementById(id);
+const units = byId('units');
+const fields = byId('fields');
+const player = byId('player');
+let doc, view, group, current, original;
+let pending = Promise.resolve();
+let editFailed = false;
+let errorTimer;
+
+function report(message) {
+  const box = byId('message');
+  box.textContent = message;
+  box.hidden = false;
+  clearTimeout(errorTimer);
+  errorTimer = setTimeout(() => box.hidden = true, 5500);
+}
+
+async function request(url, options) {
+  const response = await fetch(url, options);
+  if (response.ok) return response;
+  if (response.status === 410) throw Error('Session expired. Reopen the ROM to continue.');
+  if (response.status === 413) throw Error('This ROM is too large. Choose an 8 MiB .gba file.');
+  const result = await response.json().catch(() => ({}));
+  throw Error(result.error || 'Could not complete this request. Check the editor server.');
+}
+
+async function openRom(file) {
+  if (!file) return;
+  await pending;
+  if (view?.edited.size && !confirm('Discard your changes and open another ROM?')) return;
+  if (!/\.gba$/i.test(file.name)) return report('Choose a .gba file.');
+  byId('message').hidden = true;
+  byId('browse').disabled = byId('replace').disabled = true;
+  byId('editor').inert = byId('toolbar').inert = true;
+  try {
+    const response = await request('/open', {
+      method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file
+    });
+    const next = await response.json();
+    const data = new Uint8Array(await file.arrayBuffer());
+    if (doc) fetch('/documents/' + doc.key, {method: 'DELETE'});
+    doc = next;
+    editFailed = false;
+    original = data.slice();
+    byId('filename').textContent = file.name;
+    byId('title').textContent = doc.title;
+    byId('model').textContent = doc.model;
+    byId('welcome').hidden = true;
+    for (const id of ['editor', 'toolbar', 'status']) byId(id).hidden = false;
+    units.replaceChildren();
+    for (const [id, name] of Object.entries(doc.units)) units.add(new Option(name, id));
+    view = new HexView(data, doc.groups, selectByte);
+    updateToolbar({});
+    selectGroup(doc.groups[0]);
+  } catch (error) {
+    report(error.message);
+  } finally {
+    byId('browse').disabled = byId('replace').disabled = false;
+    byId('editor').inert = byId('toolbar').inert = false;
+  }
+}
+
+byId('browse').onclick = byId('replace').onclick = () => byId('upload').click();
+byId('upload').onchange = event => {
+  openRom(event.target.files[0]);
+  event.target.value = '';
+};
+const drop = byId('drop');
+drop.ondragover = event => {
+  event.preventDefault();
+  drop.classList.add('hover');
+};
+drop.ondragleave = () => drop.classList.remove('hover');
+drop.ondrop = event => {
+  event.preventDefault();
+  drop.classList.remove('hover');
+  if (!byId('browse').disabled) openRom(event.dataTransfer.files[0]);
+};
+
+function selectUnit(id) {
+  const groups = doc.groups.filter(item => item.unit === id);
+  selectGroup(groups.find(item => item.label === group.label) || groups[0]);
+}
+units.onchange = () => selectUnit(units.value);
+byId('next').onclick = () => selectUnit(units.options[(units.selectedIndex + 1) % units.length].value);
+byId('prev').onclick = () => selectUnit(units.options[(units.selectedIndex + units.length - 1) % units.length].value);
+
+function selectGroup(target, offset) {
+  group = target;
+  units.value = group.unit;
+  const tabs = byId('tabs');
+  tabs.replaceChildren();
+  for (const item of doc.groups.filter(item => item.unit === group.unit)) {
+    const button = document.createElement('button');
+    button.className = item.label.toLowerCase();
+    button.classList.toggle('active', item === group);
+    button.textContent = item.label;
+    button.onclick = () => selectGroup(item);
+    tabs.append(button);
+  }
+  const header = byId('object');
+  header.className = group.label.toLowerCase();
+  header.firstElementChild.textContent = group.type;
+  header.lastElementChild.textContent = '0x' + hex(group.offset) + ' · ' + group.size + ' bytes';
+  fields.replaceChildren(...group.fields.map(fieldRow));
+  fields.scrollTop = 0;
+  const first = group.fields.find(f => f.name === 'price') || group.fields[0];
+  selectField(offset === undefined ? first : view.fields.get(offset), offset ?? first.offset, true);
+}
+
+function fieldRow(field) {
+  const label = byId('row').content.firstElementChild.cloneNode(true);
+  const input = label.querySelector('input');
+  label.id = 'f' + field.offset;
+  const name = field.name.replaceAll('_', ' ');
+  label.querySelector('span').textContent = doc.units[field.name] || name[0].toUpperCase() + name.slice(1);
+  label.querySelector('small').textContent = field.type;
+  if (field.readonly) {
+    input.type = 'text';
+    input.readOnly = true;
+  } else if (field.type === 'Bool') {
+    input.type = 'checkbox';
+  } else {
+    input.max = field.max;
+  }
+  displayValue(label, field);
+  input.onfocus = () => selectField(field, field.offset);
+  input.onkeydown = event => {
+    if (event.key === 'Escape') displayValue(label, field);
+    if (['Escape', 'Enter'].includes(event.key)) input.blur();
+  };
+  input.onchange = () => {
+    const value = input.type === 'checkbox' ? input.checked : input.valueAsNumber;
+    if (!input.checkValidity() || !Number.isFinite(Number(value))) {
+      editFailed = true;
+      report('Enter a whole number from 0 to ' + field.max + '.');
+      displayValue(label, field);
+      return;
+    }
+    change('edit', {offset: field.offset, value});
+  };
+  return label;
+}
+
+function displayValue(label, field) {
+  const input = label.querySelector('input');
+  if (input.type === 'checkbox') input.checked = field.value;
+  else input.value = field.value;
+  const modified = view.data.subarray(field.offset, field.offset + field.size)
+    .some((byte, i) => byte !== original[field.offset + i]);
+  label.classList.toggle('edited', modified);
+}
+
+function selectField(field, offset, center = false) {
+  current = field;
+  fields.querySelector('.active')?.classList.remove('active');
+  const label = field && byId('f' + field.offset);
+  if (label) {
+    label.classList.add('active');
+    label.scrollIntoView({block: 'nearest'});
+  }
+  view.highlight(group, field, offset, center);
+  byId('fieldName').textContent = field ? group.unit + '.' + group.label.toLowerCase() + '.' + field.name : 'Unmapped byte';
+  byId('position').textContent = '0x' + hex(field?.offset ?? offset) + ' · ' + (field?.size ?? 1) + ' B';
+  byId('hint').textContent = field ? field.hint || (field.type === 'Bool'
+    ? 'Toggle to enable or disable.' : 'Whole number from 0 to ' + field.max + '.')
+    : 'This byte has no editable field in the current ROM model.';
+}
+
+function selectByte(offset) {
+  const target = view.objects.get(offset);
+  if (target && target.offset !== group.offset) selectGroup(target, offset);
+  else selectField(view.fields.get(offset), offset);
+}
+
+byId('jump').onsubmit = event => {
+  event.preventDefault();
+  const value = byId('address').value.trim();
+  const offset = parseInt(value, 16);
+  if (!/^(0x)?[0-9a-f]+$/i.test(value) || offset >= view.data.length) {
+    return report('Enter a hex offset from 000000 to ' + hex(view.data.length - 1) + '.');
+  }
+  selectByte(offset);
+};
+byId('locate').onclick = () => selectGroup(group, current?.offset ?? group.offset);
+
+function updateToolbar(patch) {
+  byId('undo').disabled = !patch.undo;
+  byId('redo').disabled = !patch.redo;
+  const n = view.edited.size;
+  byId('changes').textContent = n ? n + (n === 1 ? ' byte edited' : ' bytes edited') : 'No edits';
+  byId('changes').classList.toggle('dirty', n > 0);
+}
+
+// A click on Run or Export can immediately follow the blur that saves a field.
+function change(action, body = {}) {
+  pending = pending.then(async () => {
+    const response = await request('/documents/' + doc.key + '/' + action, {
+      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
+    });
+    const patch = await response.json();
+    editFailed = false;
+    byId('message').hidden = true;
+    const field = view.fields.get(patch.offset);
+    field.value = patch.value;
+    view.data.set(patch.data, patch.offset);
+    patch.data.forEach((byte, i) => {
+      const at = patch.offset + i;
+      if (byte !== original[at]) view.edited.add(at);
+      else view.edited.delete(at);
+    });
+    updateToolbar(patch);
+    if (action !== 'edit') selectByte(patch.offset);
+    const label = byId('f' + patch.offset);
+    if (label) displayValue(label, field);
+    view.draw();
+  }).catch(error => {
+    editFailed = true;
+    report(error.message);
+    const label = byId('f' + body.offset);
+    if (label) displayValue(label, view.fields.get(body.offset));
+  });
+}
+byId('undo').onclick = () => change('undo');
+byId('redo').onclick = () => change('redo');
+document.onkeydown = event => {
+  if (!doc || player.open || event.target.matches('input')) return;
+  if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
+    event.preventDefault();
+    byId(event.shiftKey ? 'redo' : 'undo').click();
+  }
+};
+
+async function editsReady() {
+  await pending;
+  if (!editFailed) return true;
+  editFailed = false;
+  report('The last change was rejected. Check the field before continuing.');
+  return false;
+}
+
+byId('export').onclick = async () => {
+  if (!await editsReady()) return;
+  const filename = byId('filename').textContent.replace(/\.gba$/i, '-edited.gba');
+  if (window.pywebview?.api?.save_rom) {
+    try {
+      await window.pywebview.api.save_rom(doc.key, filename);
+    } catch (error) {
+      report('Could not save ROM. ' + error.message);
+    }
+    return;
+  }
+  const link = document.createElement('a');
+  link.href = '/roms/' + doc.key + '.gba';
+  link.download = filename;
+  link.click();
+};
+byId('run').onclick = async () => {
+  if (!await editsReady()) return;
+  const frame = player.querySelector('iframe');
+  // The npm package ships the unminified build, selected with debug=1.
+  const url = '/play?debug=1&rom=' + doc.key + '.gba';
+  if (frame && !document.createElement('canvas').getContext('webgl2')) {
+    // pywebview opens new windows in the system browser.
+    if (window.pywebview) window.open(url, '_blank');
+    else report('Run needs WebGL 2. Try a browser with hardware acceleration enabled.');
+    return;
+  }
+  player.showModal();
+  if (frame) {
+    frame.src = url;
+    frame.focus();
+  }
+};
+byId('close').onclick = () => player.close();
+player.onclose = () => player.querySelector('iframe')?.removeAttribute('src');
