@@ -18,31 +18,38 @@ function report(message) {
   errorTimer = setTimeout(() => box.hidden = true, 5500);
 }
 
-async function request(url, options) {
-  const response = await fetch(url, options);
-  if (response.ok) return response;
-  if (response.status === 410) throw Error('Session expired. Reopen the ROM to continue.');
-  if (response.status === 413) throw Error('This ROM is too large. Choose an 8 MiB .gba file.');
-  const result = await response.json().catch(() => ({}));
-  throw Error(result.error || 'Could not complete this request. Check the editor server.');
+// Open and edit requests are serialized by the editor's pending change queue.
+let worker;
+function request(action, body = {}) {
+  return new Promise((resolve, reject) => {
+    worker ??= new Worker(new URL('./worker.js', import.meta.url), {type: 'module'});
+    worker.onmessage = ({data}) => {
+      if (data.error) reject(Error(data.error));
+      else resolve(data.result);
+    };
+    worker.onerror = () => {
+      worker.terminate();
+      worker = null;
+      reject(Error('Could not start the Python editor. Check the offline setup and reload.'));
+    };
+    worker.postMessage({action, ...body});
+  });
 }
 
 async function openRom(file) {
-  if (!file) return;
+  if (!file || byId('browse').disabled) return;
+  if (!/\.gba$/i.test(file.name) || file.size !== 8 * 1024 * 1024) {
+    return report('Choose an 8 MiB Advance Wars 2 .gba file.');
+  }
   await pending;
   if (view?.edited.size && !confirm('Discard your changes and open another ROM?')) return;
-  if (!/\.gba$/i.test(file.name)) return report('Choose a .gba file.');
   byId('message').hidden = true;
   byId('browse').disabled = byId('replace').disabled = true;
   byId('editor').inert = byId('toolbar').inert = true;
   try {
-    const response = await request('/open', {
-      method: 'POST', headers: {'Content-Type': 'application/octet-stream'}, body: file
-    });
-    const next = await response.json();
+    byId('browseLabel').textContent = 'Opening ROM…';
     const data = new Uint8Array(await file.arrayBuffer());
-    if (doc) fetch('/documents/' + doc.key, {method: 'DELETE'});
-    doc = next;
+    doc = await request('open', {rom: data});
     editFailed = false;
     original = data.slice();
     byId('filename').textContent = file.name;
@@ -59,13 +66,14 @@ async function openRom(file) {
   } catch (error) {
     report(error.message);
   } finally {
+    byId('browseLabel').textContent = 'Choose ROM';
     byId('browse').disabled = byId('replace').disabled = false;
     byId('editor').inert = byId('toolbar').inert = false;
   }
 }
 
-byId('browse').onclick = byId('replace').onclick = () => byId('upload').click();
-byId('upload').onchange = event => {
+byId('browse').onclick = byId('replace').onclick = () => byId('romFile').click();
+byId('romFile').onchange = event => {
   openRom(event.target.files[0]);
   event.target.value = '';
 };
@@ -260,10 +268,7 @@ function updateToolbar(patch) {
 // A click on Run or Export can immediately follow the blur that saves a field.
 function change(action, body = {}) {
   pending = pending.then(async () => {
-    const response = await request('/documents/' + doc.key + '/' + action, {
-      method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)
-    });
-    const patch = await response.json();
+    const patch = await request(action, body);
     editFailed = false;
     byId('message').hidden = true;
     const field = view.fields.get(patch.offset);
@@ -289,7 +294,7 @@ function change(action, body = {}) {
 byId('undo').onclick = () => change('undo');
 byId('redo').onclick = () => change('redo');
 document.onkeydown = event => {
-  if (!doc || player.open || event.target.matches('input')) return;
+  if (!doc || byId('editor').inert || player.open || event.target.matches('input')) return;
   if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z') {
     event.preventDefault();
     byId(event.shiftKey ? 'redo' : 'undo').click();
@@ -307,35 +312,42 @@ async function editsReady() {
 byId('export').onclick = async () => {
   if (!await editsReady()) return;
   const filename = byId('filename').textContent.replace(/\.gba$/i, '-edited.gba');
-  if (window.pywebview?.api?.save_rom) {
-    try {
-      await window.pywebview.api.save_rom(doc.key, filename);
-    } catch (error) {
-      report('Could not save ROM. ' + error.message);
-    }
-    return;
-  }
+  // The hex view already contains the bytes returned by every Python edit.
   const link = document.createElement('a');
-  link.href = '/roms/' + doc.key + '.gba';
+  link.href = URL.createObjectURL(new Blob([view.data], {type: 'application/octet-stream'}));
   link.download = filename;
   link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 30000);
 };
+
 byId('run').onclick = async () => {
   if (!await editsReady()) return;
-  const frame = player.querySelector('iframe');
-  // The npm package ships the unminified build, selected with debug=1.
-  const url = '/play?debug=1&rom=' + doc.key + '.gba';
-  if (frame && !document.createElement('canvas').getContext('webgl2')) {
-    // pywebview opens new windows in the system browser.
-    if (window.pywebview) window.open(url, '_blank');
-    else report('Run needs WebGL 2. Try a browser with hardware acceleration enabled.');
-    return;
+  if (!document.createElement('canvas').getContext('webgl2')) {
+    return report('Run needs WebGL 2. Try a browser with hardware acceleration enabled.');
   }
   player.showModal();
-  if (frame) {
-    frame.src = url;
+  const frame = player.querySelector('iframe');
+  frame.onload = () => {
+    const host = frame.contentWindow;
+    // The player accepts a File directly. Keep the game inside the iframe.
+    host.EJS_gameUrl = new host.File([view.data], 'preview.gba');
+    host.EJS_player = '#game';
+    host.EJS_gameName = 'preview';
+    host.EJS_core = 'gba';
+    host.EJS_pathtodata = new URL('./data/', document.baseURI).href;
+    host.EJS_startOnLoaded = true;
+    host.EJS_disableDatabases = true;
+    host.EJS_disableAutoLang = false;
+    const script = host.document.createElement('script');
+    script.src = './data/loader.js';
+    host.document.body.append(script);
     frame.focus();
-  }
+  };
+  frame.srcdoc = '<style>body { margin: 0 } #game { height: 100vh }</style><div id="game"></div>';
 };
 byId('close').onclick = () => player.close();
-player.onclose = () => player.querySelector('iframe')?.removeAttribute('src');
+player.onclose = () => {
+  const frame = player.querySelector('iframe');
+  frame.onload = null;
+  frame.removeAttribute('srcdoc');
+};

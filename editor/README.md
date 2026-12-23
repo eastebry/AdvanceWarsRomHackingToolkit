@@ -3,20 +3,48 @@
 Open your own 8 MiB US Advance Wars 2 or AW2 Extended `.gba` file. Choose a unit to
 inspect its fields alongside the ROM bytes, change a value and run the result.
 
-## Start in a browser
+## Use the editor or install it on your desktop
 
-From the repository root, use Python 3.9 or newer and npm.
+1. Open the hosted editor in Chrome or Edge while online. The first visit caches
+   about 17 MiB, including the Python runtime and the game player.
+2. Wait for **Ready offline**. Click **Install app** if it appears, or use the
+   browser's install option in the address bar or menu.
+3. Launch **AW2 ROM Editor** from your desktop app launcher. You can disconnect
+   before opening a ROM. **Run** needs WebGL 2.
+
+The browser reads your file locally. The offline cache contains the application
+only. **Export ROM** before closing or reloading to keep your changes. Reopen the
+exported file next time. Clearing site data removes the offline cache.
+
+To update, open the app online and close all its tabs and windows when the update
+is ready. The next launch uses the new version.
+
+## Build or preview locally
+
+Building uses Python 3.9+ and npm. Users of the hosted or installed editor
+do not need either tool. From the repository root, run
 
 ```sh
-python -m pip install -r editor/requirements.txt
 npm install --prefix editor
-python -m editor
+python -m editor.build
+python -m http.server 5050 --bind 127.0.0.1 --directory editor/dist
 ```
 
-Open [http://127.0.0.1:5050](http://127.0.0.1:5050) in a modern browser with WebGL 2.
-Use `python -m editor --port 5051` to change the port. The npm step installs
-EmulatorJS and its mGBA core locally for **Run**. You can inspect, edit and
-export ROMs with just the Python dependencies.
+Open [http://127.0.0.1:5050/](http://127.0.0.1:5050/). The last command is
+an optional static file preview. Stop it after offline setup. Use HTTPS or
+localhost for service workers. Opening the HTML file directly won't work.
+
+## Publish on GitHub Pages
+
+In the repository's **Settings → Pages**, choose **GitHub Actions** as the
+source. The [Pages workflow](../.github/workflows/editor-pages.yml) builds
+and deploys the static files from `editor/dist` on changes to the editor or
+library on `master`. For the first deployment, you can also run **Publish AW2
+editor** manually from the Actions tab on `master`.
+
+The app uses relative paths for its manifest, workers, Python files and player.
+The default project URL is `https://eastebry.github.io/AdvanceWarsRomHackingToolkit/`.
+Keep the trailing slash. Any static HTTPS host can serve the same directory.
 
 ## Try changing the price of a Tank
 
@@ -53,27 +81,12 @@ export ROMs with just the Python dependencies.
   checks field widths and limits transport capacity to two. Values that fit
   in a field can still cause problems in the game. Keep an original copy.
 
-## Desktop window
-
-After the browser setup, install pywebview and run the same app in a native window.
-
-```sh
-# macOS or Windows
-python -m pip install "pywebview>=6.2,<7"
-# Linux with Qt
-python -m pip install "pywebview[qt]>=6.2,<7"
-
-python -m editor --desktop
-```
-
-If the desktop web view lacks WebGL 2, **Run** opens the local player in your
-default browser. Keep the editor open while the game loads.
-
 ## How it works
 
-Flask listens on the loopback interface. Uploads and edit history stay in the
-local Python process. Export before reloading the page, replacing a ROM or
-stopping the server. It keeps up to eight recent documents in memory.
+A module worker runs the Python `Document` and `aw2mods` through Pyodide.
+It sends the editor a description of the objects and the changed bytes from
+each edit, undo or redo. The hex view, export and EmulatorJS/mGBA all use
+the resulting bytes. No application server or runtime CDN is required.
 
 Both variants have an `AW2E` header. The editor checks the map sprite table and
 five unit IDs that Extended fills in, then constructs `AdvanceWarsTwo` or

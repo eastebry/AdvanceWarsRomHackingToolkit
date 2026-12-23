@@ -162,3 +162,13 @@ dialog p { padding: 12px 22px 24px }
   #units { min-width: 98px }
   #object, footer { padding-inline: 12px }
 }
+
+#install { color: var(--accent); margin-left: 8px }
+#cacheStatus { color: var(--dim) }
+@media (max-width: 900px) {
+  #cacheStatus, #toolbar:not([hidden]) ~ #install { display: none }
+}
+@media (max-width: 620px) {
+  .local { font-size: 11px; gap: 3px }
+  #install { margin: 0; padding: 0 7px; font-size: 12px }
+}

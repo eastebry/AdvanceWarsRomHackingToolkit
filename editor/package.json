@@ -2,6 +2,7 @@
   "private": true,
   "dependencies": {
     "@emulatorjs/emulatorjs": "4.2.3",
-    "@emulatorjs/core-mgba": "4.2.3"
+    "@emulatorjs/core-mgba": "4.2.3",
+    "pyodide": "314.0.8"
   }
 }

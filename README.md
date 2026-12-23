@@ -1,7 +1,7 @@
 # AdvanceWars2 Rom Hacking Toolkit
 Project to build a better tool for modding the classic GBA game: Advance Wars 2
 
-Use the [ROM editor](editor/) to inspect and edit units in a browser or desktop window and run the modified game.
+Use the [ROM editor](editor/) to inspect, edit and run your ROM in the browser. Install it as a desktop app to work offline.
 
 ## Usage
 Clone this repository, install `pipenv`, then try out the examples:

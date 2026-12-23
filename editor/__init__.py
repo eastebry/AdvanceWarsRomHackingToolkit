@@ -1,1 +1,1 @@
-"""Local web and desktop editor for aw2mods."""
+"""Static site builder and browser-side ROM editor for aw2mods."""

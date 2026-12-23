@@ -2,8 +2,6 @@ import struct
 from abc import ABC, abstractmethod
 from pathlib import Path
 
-from colorama import Back, Style, init
-
 
 class Rom:
     def __init__(self, rom_file):
@@ -261,9 +259,6 @@ class ArrayIndex(UInt16):
 class Struct(Data):
     """A collection of fields whose offsets are relative to the struct."""
 
-    # Used for colorizing display when printing hex values
-    COLOR_PALETTE = [Back.RED, Back.YELLOW, Back.GREEN, Back.BLUE, Back.WHITE, Back.CYAN, Back.MAGENTA]
-
     def get_size(self):
         ends = (field._position + field.get_size() for field in self.members().values())
         return max(ends, default=0)
@@ -273,7 +268,11 @@ class Struct(Data):
 
 
     def display(self, show_members=True, show_hex=True):
-        init() # colorama init
+        # Only the terminal view needs colorama. ROM editing also runs in a browser.
+        from colorama import Back, Style, init
+
+        init()
+        palette = [Back.RED, Back.YELLOW, Back.GREEN, Back.BLUE, Back.WHITE, Back.CYAN, Back.MAGENTA]
         members = sorted([(v, k) for k,v in self.members().items()], key=lambda x: x[0]._position)
         if show_hex:
             print("Raw Bytes:")
@@ -284,7 +283,7 @@ class Struct(Data):
             for i, b in enumerate(bites):
                 if mi < len(members) and i == members[mi][0]._position:
                     # If we are at the start of a new member, start printing color
-                    color = self.COLOR_PALETTE[mi % len(self.COLOR_PALETTE)]
+                    color = palette[mi % len(palette)]
                     print(color, end='')
 
                 end = '' # The characters to print after printing each byte
@@ -310,7 +309,7 @@ class Struct(Data):
 
             for i, m in enumerate(members):
                 m, name = m
-                c = self.COLOR_PALETTE[i % len(self.COLOR_PALETTE)]
+                c = palette[i % len(palette)]
                 print("{}  {} {}: {} {}".format(c, Style.RESET_ALL ,name, str(m), "({})".format(m.comment) if m.comment else ""))
 
     def __str__(self):
