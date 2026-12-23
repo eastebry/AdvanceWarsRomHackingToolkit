@@ -79,6 +79,4 @@ if __name__ == '__main__':
     parser.add_argument('output_rom', help='Name of newly created rom')
 
     args = parser.parse_args()
-    if args.input_rom == args.output_rom:
-        raise RuntimeError("Input rom and output rom should not be the same file")
     main(args.input_rom, args.output_rom)
