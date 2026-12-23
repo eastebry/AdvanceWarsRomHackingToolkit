@@ -1,29 +1,36 @@
-from abc import ABC, abstractmethod
-from colorama import init, Back, Style
 import struct
+from abc import ABC, abstractmethod
+from pathlib import Path
 
-class Rom(object):
+from colorama import Back, Style, init
+
+
+class Rom:
     def __init__(self, rom_file):
-        # type: (str) -> None
-        with open(rom_file, 'rb') as f:
-            content = f.read()
-            self.bites = list(content)
+        self._source = Path(rom_file).resolve()
+        self.bites = bytearray(self._source.read_bytes())
+
+    def _check_range(self, position, length):
+        if position < 0 or length < 0 or position + length > len(self.bites):
+            raise ValueError(f"Invalid ROM range at {position:#x} with length {length}")
 
     def read_raw(self, position, length):
-        # type: (int, int) -> List[int]
-        return self.bites[position: position+length]
+        return list(self.read(position, length))
 
     def read(self, position, length):
-        return bytes(self.bites[position: position+length])
-        
+        self._check_range(position, length)
+        return bytes(self.bites[position:position + length])
+
     def write(self, position, value):
-        # type: (int, bytes) -> None
-        self.bites[position: position + len(value)] = list(value)
-    
+        self._check_range(position, len(value))
+        self.bites[position:position + len(value)] = value
+
     def export(self, output_path):
-        # type: (str) -> None
-        with open(output_path, 'wb+') as f:
-            f.write(bytes(self.bites))
+        output = Path(output_path)
+        if output.exists() and output.samefile(self._source):
+            raise ValueError("Choose a different output file to preserve the original ROM")
+        output.write_bytes(self.bites)
+
 
 class Data(ABC):
     """
@@ -31,6 +38,8 @@ class Data(ABC):
     """
 
     def __init__(self, position, parent, comment=""):
+        if not isinstance(parent, (Rom, Data)):
+            raise TypeError("Parent must be a Rom or Data instance")
         self._position = position
         self._parent = parent
         self.comment = comment
@@ -40,28 +49,20 @@ class Data(ABC):
         raise NotImplementedError()
 
     def get_position(self):
-        # type: () -> int
         if isinstance(self._parent, Data):
-            return self._position +  self._parent.get_position()
-        elif isinstance(self._parent, Rom):
-            return self._position
-
-        return ValueError('Parent is neither Data nor Rom')
+            return self._parent.get_position() + self._position
+        return self._position
 
     def get_rom(self):
-        if isinstance(self._parent, Rom):
-            return self._parent
-
         if isinstance(self._parent, Data):
             return self._parent.get_rom()
-
-        return ValueError('Parent is neither Data nor Rom')
+        return self._parent
 
     def fill(self, byte):
         """Fill the entire struct with the same byte"""
-        assert len(byte) == 1
+        if len(byte) != 1:
+            raise ValueError("fill requires a single byte")
         self.get_rom().write(self.get_position(), byte * self.get_size())
-
 
 
 class Type(Data):
@@ -70,9 +71,8 @@ class Type(Data):
     """
 
     def __init__(self, position, parent, endian='<', comment=""):
-        super().__init__(position, parent)
+        super().__init__(position, parent, comment)
         self.endian = endian
-        self.comment = comment
 
     def __str__(self):
         return str(self.read())
@@ -96,10 +96,8 @@ class PackedType(Type, ABC):
         return "{}{}".format(self.endian, self.format_string_char())
 
     def read(self):
-        return int(struct.unpack(
-            self.format_string(),
-            self.get_rom().read(self.get_position(), self.get_size())
-        )[0])
+        data = self.get_rom().read(self.get_position(), self.get_size())
+        return struct.unpack(self.format_string(), data)[0]
 
     def write(self, value):
         value = struct.pack(self.format_string(), value)
@@ -150,6 +148,7 @@ class Char(UInt8):
 
 
 class Pointer(PackedType):
+    """Read and write ROM file offsets, converting GBA addresses on disk."""
 
     GBA_POINTER_OFFSET = 0x8000000
     NULL_PTR = 0 - GBA_POINTER_OFFSET
@@ -168,12 +167,15 @@ class Pointer(PackedType):
         return super().read() - self.GBA_POINTER_OFFSET
 
     def write(self, value):
+        if value != self.NULL_PTR and not 0 <= value < len(self.get_rom().bites):
+            raise ValueError(f"Expected a ROM file offset, got {value:#x}")
         super().write(value + self.GBA_POINTER_OFFSET)
 
     def dereference(self):
-        if self.read() == self.NULL_PTR:
-            raise Exception("Null Pointer Exception")
-        return self.type(self.read(), self.get_rom())
+        offset = self.read()
+        if offset == self.NULL_PTR:
+            raise ValueError("Cannot dereference a null pointer")
+        return self.type(offset, self.get_rom())
 
     def __str__(self):
         if self.read() == self.NULL_PTR:
@@ -191,25 +193,14 @@ class FixedLengthString(Type):
         return self.length
 
     def read(self):
-        # TODO probably a better way to do this
-        char = Char(0, self)
-        result = []
-        while char.read() != '\x00':
-            result.append(char.read())
-            char._position += 1
-        return 'FixedLengthString: ({}) "{}"'.format(hex(self._position), ''.join(result))
+        data = self.get_rom().read(self.get_position(), self.length)
+        return data.partition(b'\x00')[0].decode('latin-1')
 
     def write(self, value):
-        if len(value) > self.length - 1:
-            raise Exception("Trying to write value that is too big")
-
-        char = Char(0, self)
-        for c in value:
-            # TODO probably a better way to do this
-            char.write(c)
-            char._position += 1
-
-        char.write('\x00')
+        data = value.encode('latin-1') + b'\x00'
+        if len(data) > self.length:
+            raise ValueError("String and terminator do not fit in this field")
+        self.get_rom().write(self.get_position(), data)
 
     @staticmethod
     def of_size(size):
@@ -221,30 +212,23 @@ class FixedLengthString(Type):
         return create_string_function
 
 
-class DynamicString(Type):
-    """A string is a null terminated array of chars"""
+class DynamicString(FixedLengthString):
+    """Use the original null terminator as the limit for in-place edits."""
 
-    @staticmethod
-    def size(cls):
-        raise RuntimeError("Cannot call size() on a dynamic sized string")
-
-    def read(self):
-        char = Char(0, self)
-        result = []
-        while char.read() != '\x00':
-            result.append(char.read())
-            char._position += 1
-        return ''.join(result)
-
-    def write(self, value):
-        pass
+    def __init__(self, position, parent, endian="<", comment=""):
+        super().__init__(0, position, parent, endian, comment)
+        start = self.get_position()
+        data = self.get_rom().bites
+        if not 0 <= start < len(data):
+            raise ValueError(f"Invalid string offset {start:#x}")
+        end = data.find(b'\x00', start)
+        if end == -1:
+            raise ValueError(f"Unterminated string at {start:#x}")
+        self.length = end - start + 1
 
 
 class ArrayIndex(UInt16):
-    """An ArrayIndex is an index into an array with predefined location
-
-    This is a weird one. Not sure I like it.
-    """
+    """Index into a fixed-size array at a known ROM offset."""
     def __init__(self,
                  position,
                  parent,
@@ -259,9 +243,6 @@ class ArrayIndex(UInt16):
         self.index_offset = index_offset
         super().__init__(position, parent, endian, comment)
 
-    def write(self):
-        raise NotImplementedError()
-
     def dereference(self):
         offset = super().read()
         value = self.pointer_type(0, self.get_rom())
@@ -273,22 +254,14 @@ class ArrayIndex(UInt16):
 
 
 class Struct(Data):
-    """
-    A struct is a contiguous chunk of memory at a partcular offset, with a predefined size.
-    A structs position is relative to its parents, which may themselves be structs
-    A struct has multiple members, which may be structs themselves
-    Structs allow you to read data, and access members
-    """
+    """A collection of fields whose offsets are relative to the struct."""
 
     # Used for colorizing display when printing hex values
     COLOR_PALETTE = [Back.RED, Back.YELLOW, Back.GREEN, Back.BLUE, Back.WHITE, Back.CYAN, Back.MAGENTA]
 
     def get_size(self):
-        if not self.members():
-            return 0
-
-        sorted_members = sorted(self.members().values(), key=lambda x: x._position)
-        return sorted_members[-1]._position + sorted_members[-1].get_size()
+        ends = (field._position + field.get_size() for field in self.members().values())
+        return max(ends, default=0)
 
     def members(self):
         return {k: v for k, v in vars(self).items() if k != '_parent' and isinstance(v, Data)}

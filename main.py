@@ -1,12 +1,14 @@
-import sys
+from argparse import ArgumentParser
+
 import aw2mods
 
+
 def main():
-    if len(sys.argv) !=3:
-        print("Not enough args")
-        return
-    rom = sys.argv[1]
-    game = aw2mods.AdvanceWarsTwoExtended(rom)
+    parser = ArgumentParser(description="Rebalance units in AW2 Extended")
+    parser.add_argument("input_rom")
+    parser.add_argument("output_rom")
+    args = parser.parse_args()
+    game = aw2mods.AdvanceWarsTwoExtended(args.input_rom)
 
     game.units.apc.price.write(400)
 
@@ -44,14 +46,13 @@ def main():
     game.units.bomber.price.write(1800)
     game.units.bomber.primary_weapon_damage.battlecopter.write(10)
 
-    game.units.bomber.transport_pointer.write(0x86e80b4)
+    game.units.bomber.transport_pointer.write(game.units.tcopter.transport_pointer.read())
     game.units.tcopter.transport_pointer.dereference().sub.write(True)
     game.units.lander.transport_pointer.dereference().sub.write(True)
     game.units.apc.transport_pointer.dereference().sub.write(True)
 
-    output = sys.argv[2]
-    game.export(output)
+    game.export(args.output_rom)
 
-    
+
 if __name__ == '__main__':
     main()

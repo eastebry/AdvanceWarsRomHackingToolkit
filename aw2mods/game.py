@@ -7,10 +7,22 @@ from aw2mods.framework import (
     Bool,
     Pointer,
     Type,
-    ArrayIndex,
-    FixedLengthString,
+    DynamicString,
 )
-STRING_TABLE_POSITION = 0x006dda3c
+
+STRING_TABLE_POSITION = 0x610A38
+
+
+class TextIndex(UInt16):
+    """AW2 stores a 16-bit index into a table of GBA string pointers."""
+
+    def dereference(self):
+        address = STRING_TABLE_POSITION + 4 * self.read()
+        return Pointer(DynamicString, address, self.get_rom()).dereference()
+
+    def __str__(self):
+        return f"[{self.read()}] {self.dereference().read()}"
+
 
 class Unit(Struct):
 
@@ -18,12 +30,12 @@ class Unit(Struct):
         super().__init__(position, parent)
 
         # https://forums.warsworldnews.com/viewtopic.php?t=4
-        self.name = ArrayIndex(0, self, FixedLengthString.of_size(12), STRING_TABLE_POSITION, index_offset=-2234)
+        self.name = TextIndex(0, self)
         self.primary_weapon_index = UInt16(2, self)
         self.secondary_weapon_index = UInt16(4, self)
 
         self.price = UInt16(6, self, comment="Value is one-tenth of the full unit price")
-        self.uses_ammo = UInt16(8, self, comment="Must be \"A\" if the unit uses ammo")
+        self.uses_ammo = UInt16(8, self, comment="0x0A if the unit uses ammo")
         self.movement = UInt8(10, self, comment="The game will crash if this number is too big")
         self.max_ammo = UInt8(11, self)
         self.vision = UInt8(12, self)
@@ -31,7 +43,7 @@ class Unit(Struct):
         self.max_range = UInt8(15, self)
         self.max_fuel = UInt8(16, self)
         self.is_direct = UInt8(17, self, comment="This doesn't do what we think it does, but these numbers hold true (1=direct, 2=indirect)")
-        self.transport_pointer = Pointer(TransportMatrix, 20, self, comment="0x86e8000 = APC, 0x86e812c=Lander, 0x86e80b4=Tcopter")
+        self.transport_pointer = Pointer(TransportMatrix, 20, self)
         self.unit_class = UInt8(24, self, comment="Not sure what this changes")
         self.movement_type = UInt8(25, self, comment="0=Infantry, 1=Mech, 2=tread, 3=tires, 4=air, 5=ship, 6=lander")
         self.deploy_from = UInt8(26, self, comment="Where to deploy from. 4=Base, 16=Airport, 32=port")
@@ -48,7 +60,9 @@ class Unit(Struct):
 
 
 class TransportMatrix(Struct):
-    """TransportMatrix specifies the transport properties of a unit"""
+    """TransportMatrix specifies the transport properties of a unit."""
+
+    TERRAIN_COUNT = 31
 
     def __init__(self, position, parent):
         super().__init__(position, parent)
@@ -58,20 +72,9 @@ class TransportMatrix(Struct):
         for i, name in enumerate(self.get_rom().unit_order()):
             setattr(self, name, Bool(i + 2, self))
 
-        for i in range(31):
-            setattr(self, "land_{}".format(i), Bool(27 + i, self))
-
-            # Not sure what these all are
-
-
-            # Lander can unload on          10                      19
-            # APC on        0     3 4 5 7 9 10 11 12 13 14 15 16 17 19
-            # Tcopter on    0 1 2 3 4 5 7 9 10 11 12 13 14 15 16 17 19
-
-            # So...
-            # 10 = port
-            # 19 = Shoal
-            # 1 and 2 = probably rivers?
+        # Unload permissions by terrain ID, including ports (10) and shoals (19).
+        for i in range(self.TERRAIN_COUNT):
+            setattr(self, f"land_{i}", Bool(27 + i, self))
 
 
 class DamageMatrix(Struct):
@@ -82,41 +85,52 @@ class DamageMatrix(Struct):
         for i, name in enumerate(list(self.get_rom().unit_order()) + ["dived_sub"]):
             setattr(self, name, UInt8(i, self))
 
+
 class InfoScreen(Struct):
-    """InfoScreens are a collection of pointers that point to the text displayed when viewing a unit"""
+    """Text indices shown when viewing a unit."""
+
     def __init__(self, position, parent):
         super().__init__(position, parent)
-        self.unit_info = Pointer(UInt8, 0, self) # TODO is this not a pointer?
+        self.unit_info = TextIndex(0, self)
 
 
 class AdvanceWarsTwo(Rom):
+    # Info screens in the original game follow menu order and omit unused slots.
+    INFO_ORDER = (
+        "infantry", "mech", "recon", "tank", "mdtank", "neotank", "apc",
+        "artillery", "rockets", "antiair", "missiles", "fighter", "bomber",
+        "battlecopter", "tcopter", "battleship", "cruiser", "lander", "sub",
+    )
 
     def __init__(self, rom_file):
         super().__init__(rom_file)
 
-        # Add all the units
-        # Units are stored in contiguous blocks starting at 0x5d5b18
-        # Unit description in this forum post:
-        # https://forums.warsworldnews.com/viewtopic.php?t=4
         self.units = Struct(0x5D5B18, self)
-        for index, unit_name in enumerate(self.unit_order()):
-            setattr(self.units, unit_name, Unit(index * 92, self.units)) # 92 = Size of Unit struct
+        for index, name in enumerate(self.unit_order()):
+            setattr(self.units, name, Unit(index * 92, self.units))
 
-        self.unit_info_screens = Struct(0x49E398, self) # TODO is this address wrong?
-        for index, unit_name in enumerate(self.unit_order()):
-            setattr(self.unit_info_screens, unit_name, InfoScreen(index * 32, self.unit_info_screens)) # 32 = Size of InfoScreen
+        self.unit_info_screens = Struct(0x49E398, self)
+        for index, name in enumerate(self.INFO_ORDER):
+            setattr(self.unit_info_screens, name, InfoScreen(index * 32, self.unit_info_screens))
 
     def unit_order(self):
-        return ("infantry","mech","mdtank","empty1","tank","recon","apc","neotank","empty2","artillery","rockets","empty3",
-                    "empty4","antiair","missiles","fighter","bomber","empty5","battlecopter","tcopter","battleship",
-                    "cruiser","lander","sub",)
+        return (
+            "infantry", "mech", "mdtank", "empty1", "tank", "recon", "apc", "neotank",
+            "empty2", "artillery", "rockets", "empty3", "empty4", "antiair", "missiles",
+            "fighter", "bomber", "empty5", "battlecopter", "tcopter", "battleship",
+            "cruiser", "lander", "sub",
+        )
+
 
 class AdvanceWarsTwoExtended(AdvanceWarsTwo):
-    """This is a class for the ROMhack "Advance wars 2 extended"""
-    def __init__(self, rom_file):
-        super().__init__(rom_file)
+    """AW2 Extended uses unit order for both tables."""
+
+    INFO_ORDER = (
+        "infantry", "mech", "mdtank", "antitank", "tank", "recon", "apc", "heavytank",
+        "patrol", "artillery", "rockets", "striker", "destroyer", "antiair", "missiles",
+        "fighter", "bomber", "battlecruiser", "battlecopter", "tcopter", "battleship",
+        "cruiser", "lander", "sub",
+    )
 
     def unit_order(self):
-        return ("infantry","mech","mdtank","antitank","tank","recon","apc","heavytank","patrol","artillery","rockets","striker",
-                "destroyer","antiair","missiles","fighter","bomber","battlecruiser","battlecopter","tcopter","battleship",
-                "cruiser","lander","sub")
+        return self.INFO_ORDER

@@ -9,7 +9,7 @@ def main(in_rom, out_rom):
     # Units have a `transport_pointer` property, which is pointer to a TransportMatrix struct
     # TransportMatrix struct define how many units can be carried, which can be carried, and where
     # they can be unloaded.
-    # There are currently three TransportMatrix structs in the ROM: one for landers, tcopters, and APCs
+    # Landers, T copters, APCs and cruisers each have a TransportMatrix.
     #
     # Let's start by loading the ROM:
 
@@ -21,7 +21,8 @@ def main(in_rom, out_rom):
     #
     # We access the TransportMatrix struct by dereferencing the unit's `transport_pointer`
 
-    game.units.apc.transport_pointer.dereference().capacity.write(2)
+    apc = game.units.apc.transport_pointer.dereference()
+    apc.capacity.write(2)
 
     # Now, let's make a unit that previously couldn't carry units into a transport unit.
     #
@@ -42,30 +43,20 @@ def main(in_rom, out_rom):
 
     # Now, let's make an MdTank carry smaller tanks. We'll call this new tank "MamaTank"
     #
-    # Firstly, the MdTank does not currently have a TransportMatrix, and there are no other
-    # TransportMatrices that all units to carry _only_ tanks We will have to make a new
-    # TransportMatrix in an empty part of the ROM. I've chosen 0x7fff00
+    # Put a new matrix in unused space near the end of the original US ROM.
+    location = 0x7FFF00
+    matrix = aw2mods.TransportMatrix(location, game)
+    if game.read(location, matrix.get_size()) != b'\xff' * matrix.get_size():
+        raise ValueError("The space for the new transport matrix is already in use")
 
-    location = 0x7fff00
+    matrix.fill(b'\x00')
+    matrix.capacity.write(2)
+    matrix.tank.write(True)
 
-    # Let's make a new TransportMatrix
-    m = aw2mods.TransportMatrix(location, game)
-
-    # Next, zero everything out of the TransportMatrix
-    m.fill(b'\x00')
-
-    # Set the capacity. MamaTanks will carry two regular tanks
-    m.capacity.write(2)
-
-    # Set the TransportMatrix so that the unit can carry tanks
-    m.tank.write(True)
-
-    # Set where things can be unloaded
-    # I don't totally understand which numbers correspond to which map tiles,
-    # so I've just copied the tiles from the APC unit.
-    for i in map(lambda x: "land_{}".format(x), (0, 3, 4 ,5, 7, 9, 19, 11, 12, 13, 14, 15, 16, 17, 9)):
-        # Allow the unit to unload on this tile
-        getattr(m, i).write(True)
+    # Copy the APC's unload permissions without changing which units we carry.
+    for i in range(matrix.TERRAIN_COUNT):
+        field = f"land_{i}"
+        getattr(matrix, field).write(getattr(apc, field).read())
 
     # Lastly, let's set the MdTank's transport pointer to point to our new TransportMatrix!
     game.units.mdtank.transport_pointer.write(location)
@@ -79,6 +70,4 @@ if __name__ == '__main__':
     parser.add_argument('output_rom', help='Name of newly created rom')
 
     args = parser.parse_args()
-    if args.input_rom == args.output_rom:
-        raise RuntimeError("Input rom and output rom should not be the same file")
     main(args.input_rom, args.output_rom)
