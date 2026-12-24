@@ -1,0 +1,88 @@
+/* Memory view tabs and the path shared by both panels. */
+#views, #search, #path, .entry { display: flex; align-items: center }
+#views { gap: 3px; padding: 3px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px }
+#views button { height: 30px; padding: 0 13px; gap: 7px; border: 0; color: var(--dim); background: none }
+#views button:hover { color: var(--ink) }
+#views [aria-selected=true] { background: #2c3832; color: var(--accent) }
+#search { gap: 7px; width: min(220px, 45%); border-radius: 6px; padding: 0 9px; height: 33px; color: var(--dim); background: #11161c; border: 1px solid #34404a }
+#search:focus-within { border-color: var(--accent) }
+#query { min-width: 0; width: 100%; background: none; outline: none; border: none; color: var(--ink); padding: 0; font-size: 13px }
+#path { min-height: 42px; padding: 0 15px; background: var(--surface); border-bottom: 1px solid var(--line); gap: 3px; overflow-x: auto; flex: none; font-size: 13px; color: var(--dim); scrollbar-width: thin }
+#path button { gap: 7px; background: none; border: 0; padding: 0 7px; height: 30px; font-size: 13px }
+#path button:hover { background: #2a3139 }
+#path button:last-child { color: var(--color) }
+#path small, .kind, .member small { font: 12px var(--mono); color: var(--color) }
+#path small { padding: 3px 5px; border-radius: 4px; background: color-mix(in srgb, var(--color) 11%, transparent); font-size: 11px }
+#structName { font-size: 14px }
+.member { width: 100%; height: 45px; border: none; border-bottom: 1px solid var(--line); border-radius: 0; background: none; padding: 0 22px }
+.member small { margin-left: auto }
+
+/* Hierarchy and sortable object list. */
+#objectsPanel { overflow: auto; scroll-padding-top: 41px; scrollbar-width: thin; scrollbar-color: #45515d transparent }
+#objects { width: 100%; table-layout: fixed; border-spacing: 0; text-align: left; font-size: 13px }
+#objects thead { position: sticky; top: 0; z-index: 2; background: #171d23 }
+#objects th, #objects td { padding: 0; border-bottom: 1px solid var(--line) }
+#objects th:nth-child(2) { width: 24% }
+#objects th:nth-child(3) { width: 18% }
+#objects th:last-child { width: 13% }
+#objects th button { height: 40px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 13px; gap: 6px }
+#objects th button:hover { color: var(--ink) }
+#objects th:first-child button { padding-left: 18px }
+#objects th [aria-pressed=true], #objects th[aria-sort] button { color: var(--accent) }
+#objects th:not(:first-child) button::after { content: '↕' }
+#objects th[aria-sort=ascending] button::after { content: '↑' }
+#objects th[aria-sort=descending] button::after { content: '↓' }
+#objects tbody tr { position: relative }
+#objects tbody tr:hover { background: #1d242b }
+#objects tr[aria-current], #objects tr[aria-current]:hover { background: #243028; box-shadow: inset 3px 0 var(--accent) }
+#objects tr[aria-current] strong { color: var(--accent) }
+#objects tbody:not(.flat) .ancestor strong { color: var(--color) }
+#objects .offset, #objects .size { font: 12px var(--mono); color: #b6c1cb }
+.entry { margin-left: calc(12px + var(--depth) * 24px); height: 41px }
+#objects .entry button { background: none; border: none; padding: 0; height: 100%; border-radius: 0 }
+.entry .expand { width: 24px; flex: none; color: var(--dim); position: relative; z-index: 1 }
+.expand:hover .icon { color: var(--ink) }
+.expand[aria-expanded=true] .icon { transform: rotate(90deg) }
+.expand[hidden] + .choose { margin-left: 24px }
+.choose { min-width: 0; justify-content: flex-start; gap: 0; margin-right: 8px; color: var(--ink) }
+.choose::after { content: ''; position: absolute; inset: 0 }
+.choose strong, .choose span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500 }
+.choose span { color: var(--dim); font-size: 12px; white-space: pre; display: none }
+.linked .choose::before { content: 'via pointer'; order: 1; margin-left: 7px; font-size: 11px; color: var(--color) }
+.struct .choose strong { font-weight: 650 }
+#objects tbody:not(.flat) tr:not(.struct) .entry::before { content: ''; width: 14px; height: 20px; flex: none; margin: -21px 0 0 -14px; border: solid #46535e; border-width: 0 0 1px 1px; border-bottom-left-radius: 4px }
+.flat .entry { margin-left: 18px }
+.flat .entry .choose { margin-left: 0 }
+.flat .choose span { display: inline; flex-shrink: 3 }
+#noMatches { color: var(--dim); text-align: center; padding: 18px }
+
+/* Keep the outer unit boundary visible across both damage matrices. */
+.struct { --color: #ffb085 }
+.hexrow > .in-struct { height: 100%; display: flex; align-items: center; border-left: 2px solid #ffb085; padding-left: 7px }
+.unit-box { --edge: #5ccab6 }
+.struct-box { --edge: #ffb085 }
+.outline::before { content: ''; position: absolute; inset: -1px; pointer-events: none; border: 0 solid var(--edge) }
+.outline.left::before { border-left-width: 2px }
+.outline.right::before { border-right-width: 2px }
+.outline.top::before { border-top-width: 2px }
+.outline.bottom::before { border-bottom-width: 2px }
+@media (max-width: 1150px) {
+  #path { padding-inline: 8px }
+  #objects th:nth-child(2) { width: 27% }
+}
+@media (max-width: 900px) {
+  #path { min-height: 34px }
+}
+@media (max-width: 620px) {
+  #views button { font-size: 12px; padding: 0 7px }
+  #views .icon, #locate, #objects th:last-child, #objects td:last-child, .linked .choose::before { display: none }
+  #path { padding-inline: 4px }
+  #path button { padding-inline: 3px; font-size: 12px }
+  #path button:not(:last-child) small { display: none }
+  #objects { font-size: 12px }
+  #objects th:nth-child(2) { width: 30% }
+  #objects th:nth-child(3) { width: 21% }
+  #objects .offset, .kind { font-size: 10px }
+  .entry { margin-left: calc(4px + var(--depth) * 13px) }
+  .hexrow > .in-struct { padding-left: 2px }
+}

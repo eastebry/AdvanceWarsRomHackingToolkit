@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AW2 ROM Editor</title>
+  <meta name="theme-color" content="#171c21">
+  <meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon-192.png">
+  <link rel="apple-touch-icon" href="./icon-192.png">
+  <script type="module" src="./install.js"></script>
+  <link rel="stylesheet" href="./editor.css">
+  <link rel="stylesheet" href="./objects.css">
+  <script type="module" src="./editor.js"></script>
+</head>
+<body>
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+    <symbol viewBox="0 0 24 24" id="i-open"><path d="M3 18V5h7l2 3h9v3 M3 19l3-8h16l-3 8z"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-export"><path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-undo"><path d="M9 4 3 10l6 6M4 10h11a6 6 0 010 12"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-redo"><path d="m15 4 6 6-6 6m5-6H9a6 6 0 000 12"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-hex"><path d="M7 3H3v18h4M17 3h4v18h-4M8 9h8m-8 6h8M11 6 9 18m6-12-2 12"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-tree"><path d="M3 3h6v6H3zM6 9v10h7M6 12h7m0-3h8v5h-8zm0 8h8v5h-8z"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-search"><path d="M16 16l5 5M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 0 1 15 0"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-tune"><path d="M3 6h6m4 0h8M3 12h11m4 0h3M3 18h3m4 0h11M9 4v4m9 2v4M6 16v4"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-left"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-right"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-go"><path d="M4 12h16m-6-6 6 6-6 6"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-close"><path d="M6 6l12 12M6 18 18 6"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-pin"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M20 12a8 8 0 1 1-16 0 8 8 0 1 1 16 0"/></symbol>
+    <symbol viewBox="0 0 24 24" id="i-lock"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></symbol>
+  <symbol viewBox="0 0 24 24" id="i-play"><path fill="currentColor" d="M6 4v16l14-8z"/></symbol>
+</svg>
+<header>
+  <div class="brand">
+    <svg viewBox="0 0 34 24" class="tank" aria-hidden="true">
+      <path fill="currentColor" d="M8 0h10v2h2v2h12V3h2v5h-2V7H20v3h5v2h3v4H0v-4h3v-2h3V3h2zM2 18h24v3h-2v2H4v-2H2z"/>
+      <path fill="#161c22" d="M9 3h5v2H9zM5 19h3v2H5zm5 0h3v2h-3zm5 0h3v2h-3zm5 0h3v2h-3z"/>
+    </svg>
+    <strong>AW2</strong> ROM Editor
+  </div>
+  <input id="romFile" type="file" accept=".gba" hidden>
+  <div id="toolbar" hidden>
+    <button id="replace" title="Open another ROM"><svg class="icon" aria-hidden="true"><use href="#i-open"></use></svg><span id="filename"></span></button>
+    <div class="spacer"></div>
+    <span id="changes"></span>
+    <button class="square" id="undo" title="Undo (Ctrl/Cmd+Z)" aria-label="Undo" disabled><svg class="icon" aria-hidden="true"><use href="#i-undo"></use></svg></button>
+    <button class="square" id="redo" title="Redo (Ctrl/Cmd+Shift+Z)" aria-label="Redo" disabled><svg class="icon" aria-hidden="true"><use href="#i-redo"></use></svg></button>
+    <button id="export"><svg class="icon" aria-hidden="true"><use href="#i-export"></use></svg> Export ROM</button>
+    <button class="accent" id="run"><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg> Run</button>
+  </div>
+  <span class="local"><svg class="icon" aria-hidden="true"><use href="#i-lock"></use></svg> <span id="offline" role="status">Preparing offline access…</span></span>
+  <button id="install" hidden>Install app</button>
+</header>
+
+<main id="welcome">
+  <section id="drop">
+    <svg class="cart" viewBox="0 0 96 78" aria-hidden="true" shape-rendering="crispEdges">
+      <path fill="#324438" d="M14 10h68v10h-4v50H18V20h-4z"/>
+      <path fill="#8ab65a" d="M14 6h68v10h-4v50H18V16h-4z"/>
+      <path fill="#cafa86" d="M14 6h68v4H18v6h-4zm4 10h4v48h-4zM26 24h44v30H26z"/>
+      <path fill="#5c813e" d="M24 12h48v5H24zm0 10h48v34H24z"/>
+      <path fill="#1b2923" d="M26 24h44v30H26zM30 60h36v6H30z"/>
+      <path fill="#cafa86" d="M32 62h2v4h-2zm6 0h2v4h-2zm6 0h2v4h-2zm6 0h2v4h-2zm6 0h2v4h-2zm6 0h2v4h-2zM46 28h4v6h8v4h-4v4h2v6h-4v-2h-8v2h-4v-6h2v-4h-4v-4h8z"/>
+      <path stroke="#769958" stroke-width="2" d="M4 31h8m-4-4v8m76 14h8m-4-4v8"/>
+    </svg>
+    <h1>Open a ROM</h1>
+    <p>Choose or drop a <strong>.gba</strong> file. It stays on this device.</p>
+    <button id="browse" class="accent"><svg class="icon" aria-hidden="true"><use href="#i-open"></use></svg> <span id="browseLabel">Choose ROM</span></button>
+    <div class="formats">Advance Wars 2 (US) <span>·</span> AW2 Extended</div>
+  </section>
+</main>
+
+<main id="editor" hidden>
+  <section id="memory" class="pane">
+    <div class="heading">
+      <div id="views" role="tablist" aria-label="ROM view">
+        <button id="hexTab" role="tab" aria-controls="hexPanel" aria-selected="true"><svg class="icon" aria-hidden="true"><use href="#i-hex"></use></svg> Hex</button>
+        <button id="objectsTab" role="tab" aria-controls="objectsPanel" aria-selected="false" tabindex="-1"><svg class="icon" aria-hidden="true"><use href="#i-tree"></use></svg> Objects</button>
+      </div>
+      <div class="spacer"></div>
+      <button id="locate" class="square" title="Jump to selection" aria-label="Jump to selection"><svg class="icon" aria-hidden="true"><use href="#i-pin"></use></svg></button>
+      <form id="jump">
+        <label for="address">0x</label>
+        <input id="address" aria-label="Hex offset" spellcheck="false" autocomplete="off" maxlength="10">
+        <button class="square" title="Go to offset" aria-label="Go to offset"><svg class="icon" aria-hidden="true"><use href="#i-go"></use></svg></button>
+      </form>
+      <label id="search" hidden><svg class="icon" aria-hidden="true"><use href="#i-search"></use></svg><input id="query" aria-label="Filter objects" placeholder="Name or type" type="search"></label>
+    </div>
+    <nav id="path" aria-label="Object hierarchy"></nav>
+    <div id="hexPanel" class="pane" role="tabpanel" aria-labelledby="hexTab">
+      <div id="columns" class="hexrow"><span>OFFSET</span><span>00</span><span>01</span><span>02</span><span>03</span><span>04</span><span>05</span><span>06</span><span>07</span><span>08</span><span>09</span><span>0A</span><span>0B</span><span>0C</span><span>0D</span><span>0E</span><span>0F</span></div>
+      <div id="scroller" tabindex="0" aria-label="ROM bytes">
+        <div id="page"><div id="rows"></div></div>
+      </div>
+      <div class="legend">
+        <span class="struct">Struct</span><span class="unit">Unit</span><span class="primary">Primary damage</span>
+        <span class="secondary">Secondary damage</span><span class="transport">Transport</span>
+        <span class="info">Info</span><span class="changed">Edited</span>
+      </div>
+    </div>
+    <div id="objectsPanel" role="tabpanel" aria-labelledby="objectsTab" hidden>
+      <table id="objects" aria-label="ROM objects">
+        <thead><tr>
+          <th><button data-sort="tree" aria-pressed="true" title="Show nested objects"><svg class="icon" aria-hidden="true"><use href="#i-tree"></use></svg> Hierarchy</button></th>
+          <th><button data-sort="type">Type</button></th>
+          <th><button data-sort="offset">Offset</button></th>
+          <th><button data-sort="size">Size</button></th>
+        </tr></thead>
+        <tbody></tbody>
+      </table>
+      <p id="noMatches" hidden>No objects match this filter.</p>
+    </div>
+  </section>
+  <section id="inspector" class="pane">
+    <div class="heading">
+      <h2><svg class="icon" aria-hidden="true"><use href="#i-tune"></use></svg> Inspector</h2>
+      <div class="spacer"></div>
+      <strong id="structName" hidden></strong>
+      <button id="prev" class="square" aria-label="Previous unit"><svg class="icon" aria-hidden="true"><use href="#i-left"></use></svg></button>
+      <select id="units" aria-label="Unit"></select>
+      <button id="next" class="square" aria-label="Next unit"><svg class="icon" aria-hidden="true"><use href="#i-right"></use></svg></button>
+    </div>
+    <div id="tabs" aria-label="Field groups"></div>
+    <div id="object"><strong></strong><span></span></div>
+    <div id="fields"></div>
+    <div id="details">
+      <div><strong id="fieldName"></strong><span id="position"></span></div>
+      <p id="hint"></p>
+    </div>
+  </section>
+</main>
+<template id="objectRow">
+  <tr>
+    <td><div class="entry">
+      <button class="expand" hidden><svg class="icon" aria-hidden="true"><use href="#i-right"></use></svg></button>
+      <button class="choose"><span></span><strong></strong></button>
+    </div></td>
+    <td><span class="kind"></span></td>
+    <td class="offset"></td>
+    <td class="size"></td>
+  </tr>
+</template>
+<template id="row">
+  <label class="field"><span></span><small></small><input type="number" step="1" min="0"></label>
+</template>
+<footer id="status" hidden>
+  <strong id="title"></strong><span id="model"></span><div class="spacer"></div>
+  <span id="cacheStatus"></span><span>AW2E</span><span>8 MiB</span><span id="byteCount">16 bytes / row</span><span id="objectCount" hidden></span>
+</footer>
+<dialog id="player">
+  <div class="heading">
+    <h2><svg class="icon" aria-hidden="true"><use href="#i-play"></use></svg> Run ROM</h2>
+    <div class="spacer"></div>
+      <span class="controls">Arrows to move &nbsp;·&nbsp; Z for A &nbsp;·&nbsp; X for B &nbsp;·&nbsp; Enter to start</span>
+    <button class="square" id="close" aria-label="Stop and close"><svg class="icon" aria-hidden="true"><use href="#i-close"></use></svg></button>
+  </div>
+    <iframe title="Game preview" allow="autoplay; fullscreen"></iframe>
+</dialog>
+<div id="message" role="alert" hidden></div>
+</body>
+</html>

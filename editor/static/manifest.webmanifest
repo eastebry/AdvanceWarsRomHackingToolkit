@@ -1,0 +1,14 @@
+{
+  "name": "AW2 ROM Editor",
+  "short_name": "AW2 Editor",
+  "description": "Inspect, edit and play your own Advance Wars 2 ROM on this device.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101418",
+  "theme_color": "#171c21",
+  "icons": [
+    { "src": "./icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
